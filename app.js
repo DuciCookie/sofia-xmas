@@ -1,7 +1,7 @@
 // Client-side gift lock only; this is not backend security.
 // HIER ANPASSEN: Geschenk, Kennenlerndatum und eure Zahlen.
-const GIFT = { recipient: "Sofia", sender: "dein Name" };
-const ACCESS_CODE = "501380";
+const GIFT = { recipient: "Sofia", sender: "Duc" };
+const ACCESS_CODES = new Set(["501380", "161210"]);
 const CHRISTMAS_YEAR = 2026;
 const CHRISTMAS_AT = new Date(CHRISTMAS_YEAR, 11, 24, 0, 0, 0);
 const KNOWN_SINCE = new Date("2026-11-04T00:00:00");
@@ -9,12 +9,19 @@ const CALL_HOURS = 120;
 const UNLOCK_STORAGE_KEY = "sofia-ascii-gift-unlocked";
 const ROMANIAN_FEATURED_PHRASE = "Te iubesc";
 const ROMANIAN_FEATURED_SUBPHRASE = "Mulțumesc că exiști";
+const MUSIC_PAUSE_MS = 5000;
+const QUIET_MUSIC_VOLUME = 0.35;
 
 // HIER ANPASSEN: Bildpfade, Datum und Bildunterschrift.
 const MEMORIES = [
-  { date: "DEIN DATUM", title: "Ein Tag zum Festhalten", text: "Weißt du noch? Einer dieser Momente, die einfach bleiben.", image: "bilder/bild1.jpg" },
-  { date: "DEIN DATUM", title: "Unser kleines Abenteuer", text: "Ein bisschen spontan, ganz viel wir – und genau deshalb so schön.", image: "bilder/bild2.jpg" },
-  { date: "DEIN DATUM", title: "Einfach wir", text: "Kein großer Anlass nötig. Mit dir sind es oft die kleinen Dinge.", image: "bilder/bild3.jpg" }
+  { date: "08. November 2026", title: "Ein Tag zum Festhalten", text: "Weißt du noch? Einer dieser Momente, die einfach bleiben.", image: "bilder/erinnerung-01.webp" },
+  { date: "08. November 2026", title: "Ein Tag zum Festhalten", text: "Weißt du noch? Einer dieser Momente, die einfach bleiben.", image: "bilder/erinnerung-02.webp" },
+  { date: "08. November 2026", title: "Ein Tag zum Festhalten", text: "Weißt du noch? Einer dieser Momente, die einfach bleiben.", image: "bilder/erinnerung-03.webp" },
+  { date: "08. Dezember 2026", title: "Unser kleines Abenteuer", text: "Ein bisschen spontan, ganz viel wir, und genau deshalb so schön.", image: "bilder/erinnerung-04.webp" },
+  { date: "22. Dezember 2026", title: "Unser kleines Abenteuer", text: "Ein bisschen spontan, ganz viel wir, und genau deshalb so schön.", image: "bilder/erinnerung-05.webp" },
+  { date: "05. November 2026", title: "Unser kleines Abenteuer", text: "Ein bisschen spontan, ganz viel wir, und genau deshalb so schön.", image: "bilder/erinnerung-06.webp" },
+  { date: "05. November 2026", title: "Unser kleines Abenteuer", text: "Ein bisschen spontan, ganz viel wir, und genau deshalb so schön.", image: "bilder/erinnerung-07.webp" },
+  { date: "05. November 2026", title: "Unser kleines Abenteuer", text: "Ein bisschen spontan, ganz viel wir, und genau deshalb so schön.", image: "bilder/erinnerung-08.webp" }
 ];
 
 const page = document.querySelector(".page");
@@ -23,18 +30,34 @@ const lockInner = document.querySelector("#lock-inner");
 const lockInput = document.querySelector("#access-code");
 const lockError = document.querySelector("#lock-error");
 const countdownOpen = document.querySelector("#countdown-open");
+const footerGreeting = document.querySelector(".footer-greeting");
 const backgroundMusic = document.querySelector("#background-music");
+const loadingMusic = document.querySelector("#loading-music");
+const musicVolumeToggle = document.querySelector("#music-volume-toggle");
+const musicVolumeIcon = musicVolumeToggle.querySelector(".music-volume-icon");
+const musicVolumeLabel = musicVolumeToggle.querySelector(".music-volume-label");
 const bloomTransition = document.querySelector("#bloom-transition");
 const bloomCanvas = document.querySelector("#bloom-canvas");
 let countdownTimer;
+let musicRestartTimer = null;
+let musicRestartDeadline = 0;
+let hiddenRestartRemaining = null;
+let musicStartPromise = null;
+let musicRequestId = 0;
+let loadingMusicStartPromise = null;
+let loadingMusicRequestId = 0;
+let musicIsQuiet = false;
+let musicPausedForVisibility = false;
+let musicWasPlayingWhenHidden = false;
 let experienceStarted = false;
 let unlocked = false;
+let footerGreetingClicks = 0;
 let activeArtworks = [];
-let heroArtwork = null;
+let flowerArtwork = null;
 let artworkAnimations = [];
 let artworkFrame = 0;
 
-document.title = `Für ${GIFT.recipient} — ein Weihnachtsbrief`;
+document.title = `Für ${GIFT.recipient} | ein Weihnachtsbrief`;
 document.querySelector(".lock-index").textContent = `Ein Weihnachtsbrief für ${GIFT.recipient}`;
 document.querySelector("#closing-title").setAttribute("aria-label", `Auf viele weitere Stunden, Gespräche und Erinnerungen, ${GIFT.recipient}.`);
 document.querySelector("[data-sender]").textContent = GIFT.sender;
@@ -42,24 +65,113 @@ document.querySelector("[data-recipient-name]").textContent = GIFT.recipient;
 document.querySelector("[data-recipient]").textContent = `liebe ${GIFT.recipient}.`;
 document.querySelector("[data-christmas-year]").textContent = String(CHRISTMAS_YEAR);
 document.querySelector(".profile-caption").textContent = "Frohe Weihnachten";
+backgroundMusic.loop = false;
+loadingMusic.loop = true;
 
-async function startMusic() {
-  try {
-    await backgroundMusic.play();
-  } catch (error) {
-    console.error("Die Hintergrundmusik konnte nicht gestartet werden.", error);
+function updateMusicVolumeControl() {
+  musicVolumeIcon.textContent = musicIsQuiet ? "♫+" : "♫−";
+  musicVolumeLabel.textContent = musicIsQuiet ? "Lauter" : "Leiser";
+  musicVolumeToggle.setAttribute("aria-label", musicIsQuiet ? "Musik lauter stellen" : "Musik leiser stellen");
+  musicVolumeToggle.title = musicIsQuiet ? "Musik lauter stellen" : "Musik leiser stellen";
+}
+
+function isMainExperienceVisible() {
+  return unlocked && lockScreen.hidden && bloomTransition.hidden && !page.inert;
+}
+
+musicVolumeToggle.addEventListener("click", () => {
+  setMusicVolume(!musicIsQuiet);
+  if (!unlocked && !lockScreen.hidden) void startLoadingMusic();
+});
+
+function setMusicVolume(quiet) {
+  musicIsQuiet = quiet;
+  const volume = musicIsQuiet ? QUIET_MUSIC_VOLUME : 1;
+  loadingMusic.volume = volume;
+  backgroundMusic.volume = volume;
+  updateMusicVolumeControl();
+}
+
+function reportMusicPlaybackError(message, error) {
+  if (error.name === "NotAllowedError") {
+    console.info(`${message} Der Browser startet Audio erst nach einer Interaktion.`);
+  } else if (error.name !== "AbortError") {
+    console.error(message, error);
   }
 }
 
-function stopMusic() {
-  backgroundMusic.pause();
+function startLoadingMusic() {
+  if (isMainExperienceVisible() || !loadingMusic.paused || loadingMusicStartPromise) return loadingMusicStartPromise;
+
+  const requestId = ++loadingMusicRequestId;
+  loadingMusicStartPromise = (async () => {
+    try {
+      await loadingMusic.play();
+    } catch (error) {
+      if (requestId === loadingMusicRequestId) {
+        reportMusicPlaybackError("Die Musik im Loading-Screen konnte nicht gestartet werden.", error);
+      }
+    } finally {
+      if (requestId === loadingMusicRequestId) loadingMusicStartPromise = null;
+    }
+  })();
+  return loadingMusicStartPromise;
 }
 
+function stopLoadingMusic() {
+  loadingMusicRequestId += 1;
+  loadingMusicStartPromise = null;
+  loadingMusic.pause();
+  loadingMusic.currentTime = 0;
+}
+
+function startMusic() {
+  if (!isMainExperienceVisible()) return Promise.resolve();
+  window.clearTimeout(musicRestartTimer);
+  musicRestartTimer = null;
+  musicRestartDeadline = 0;
+  hiddenRestartRemaining = null;
+  if (musicStartPromise) return musicStartPromise;
+
+  const requestId = ++musicRequestId;
+  musicStartPromise = (async () => {
+    try {
+      await backgroundMusic.play();
+    } catch (error) {
+      reportMusicPlaybackError("Die Hintergrundmusik konnte nicht gestartet werden.", error);
+    } finally {
+      if (requestId === musicRequestId) musicStartPromise = null;
+    }
+  })();
+  return musicStartPromise;
+}
+
+function scheduleMusicRestart(delay = MUSIC_PAUSE_MS) {
+  window.clearTimeout(musicRestartTimer);
+  musicRestartDeadline = Date.now() + delay;
+  musicRestartTimer = window.setTimeout(() => {
+    musicRestartTimer = null;
+    musicRestartDeadline = 0;
+    if (!isMainExperienceVisible() || !backgroundMusic.paused) return;
+    if (document.visibilityState !== "visible") {
+      musicWasPlayingWhenHidden = true;
+      hiddenRestartRemaining = 0;
+      return;
+    }
+    void startMusic();
+  }, delay);
+}
+
+backgroundMusic.addEventListener("ended", () => {
+  if (!isMainExperienceVisible()) return;
+  scheduleMusicRestart();
+});
+
 const statDefinitions = [
-  { label: "Stunden gecallt", value: `${CALL_HOURS}+`, note: "und keine davon verschwendet" },
+  { label: "Stunden gecallt", counter: "calls", note: "und keine davon verschwendet" },
   { label: "Seit wir uns kennen", elapsed: true, note: "und jeder Tag ist ein Geschenk" },
-  { label: "Gemeinsame Lacher", value: "∞", note: "unmöglich zu zählen" },
-  { label: "Lieblingsmomente", value: "∞", note: "und es kommen noch mehr" }
+  { label: "Gemeinsame Lacher", counter: "infinity", note: "unmöglich zu zählen" },
+  { label: "Lieblingsmomente", counter: "infinity", note: "und es kommen noch mehr" }
 ];
 
 const statsGrid = document.querySelector("#stats-grid");
@@ -89,9 +201,12 @@ statDefinitions.forEach((stat) => {
         value.append(divider);
       }
     });
+  } else if (stat.counter === "infinity") {
+    value.dataset.infinityCounter = "";
+    value.textContent = "0";
   } else {
-    value.textContent = stat.value;
-    if (stat.label === "Stunden gecallt") value.dataset.callCounter = "";
+    value.dataset.callCounter = "";
+    value.textContent = "0";
   }
   const note = document.createElement("span");
   note.className = "stat-note";
@@ -132,8 +247,7 @@ function updateCountdown() {
   if (christmasHasArrived) {
     window.clearInterval(countdownTimer);
     if (unlocked && lockScreen.hidden) maybeStartMusic();
-    else stopMusic();
-  } else stopMusic();
+  }
 }
 
 function setPageInert(value) {
@@ -141,10 +255,87 @@ function setPageInert(value) {
 }
 
 function maybeStartMusic() {
-  if (unlocked && lockScreen.hidden && Date.now() >= CHRISTMAS_AT.getTime() && backgroundMusic.paused) {
+  if (document.visibilityState === "visible" && isMainExperienceVisible() && backgroundMusic.paused && musicRestartTimer === null) {
     startMusic();
   }
 }
+
+function retryMusicAfterGesture() {
+  if (document.visibilityState !== "visible") return;
+  if (!isMainExperienceVisible()) {
+    void startLoadingMusic();
+    return;
+  }
+  if (unlocked && lockScreen.hidden && backgroundMusic.paused && musicRestartTimer === null) {
+    startMusic();
+  }
+}
+
+function pauseMusicWhenAway() {
+  if (musicPausedForVisibility) return;
+  musicPausedForVisibility = true;
+
+  const loadingIsActive = !isMainExperienceVisible() || !loadingMusic.paused || Boolean(loadingMusicStartPromise);
+  const activeMusic = loadingIsActive ? loadingMusic : backgroundMusic;
+  musicWasPlayingWhenHidden ||= !activeMusic.paused || Boolean(loadingIsActive ? loadingMusicStartPromise : musicStartPromise);
+
+  if (musicRestartTimer !== null) {
+    hiddenRestartRemaining = Math.max(0, musicRestartDeadline - Date.now());
+    musicWasPlayingWhenHidden = true;
+    window.clearTimeout(musicRestartTimer);
+    musicRestartTimer = null;
+    musicRestartDeadline = 0;
+  }
+  if (loadingMusicStartPromise) {
+    loadingMusicRequestId += 1;
+    loadingMusicStartPromise = null;
+  }
+  if (musicStartPromise) {
+    musicRequestId += 1;
+    musicStartPromise = null;
+  }
+  loadingMusic.pause();
+  backgroundMusic.pause();
+}
+
+function resumeMusicWhenBack() {
+  if (document.visibilityState !== "visible" || !musicPausedForVisibility) return;
+  musicPausedForVisibility = false;
+  if (!musicWasPlayingWhenHidden) {
+    hiddenRestartRemaining = null;
+    return;
+  }
+  musicWasPlayingWhenHidden = false;
+
+  if (isMainExperienceVisible()) {
+    if (hiddenRestartRemaining !== null) {
+      const delay = hiddenRestartRemaining;
+      hiddenRestartRemaining = null;
+      scheduleMusicRestart(delay);
+    } else {
+      void startMusic();
+    }
+  } else {
+    hiddenRestartRemaining = null;
+    void startLoadingMusic();
+  }
+}
+
+function startMusicForVisiblePage() {
+  if (document.visibilityState !== "visible") return;
+  resumeMusicWhenBack();
+  if (isMainExperienceVisible()) maybeStartMusic();
+  else void startLoadingMusic();
+}
+
+document.addEventListener("pointerdown", retryMusicAfterGesture, { passive: true });
+document.addEventListener("keydown", retryMusicAfterGesture);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") startMusicForVisiblePage();
+  else pauseMusicWhenAway();
+});
+window.addEventListener("pagehide", pauseMusicWhenAway);
+window.addEventListener("pageshow", startMusicForVisiblePage);
 
 function playBloomTransition() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
@@ -153,15 +344,19 @@ function playBloomTransition() {
   bloomTransition.classList.remove("is-active", "is-leaving");
   void bloomTransition.offsetWidth;
   const artwork = window.AsciiArt.createAsciiArt(bloomCanvas, {
-    kind: "lilies",
+    kind: "daisies",
     seed: `${GIFT.recipient}-bloom-transition`,
     density: 1,
     palette: {
-      stem: "#71806d",
-      leaf: "#839077",
-      petal: "#bd6579",
-      petalLight: "#d18b98",
-      berry: "#8f3d53"
+      stem: "#668260",
+      leaf: "#8ca778",
+      petal: "#d45691",
+      petalLight: "#f2a9c8",
+      berry: "#9b3970",
+      purplePetal: "#8760b3",
+      purplePetalLight: "#c5a5e8",
+      purpleBerry: "#5e4285",
+      sparkle: "#e5bd69"
     }
   });
   artwork.render(0);
@@ -215,7 +410,9 @@ function unlockGift() {
       setPageInert(false);
       document.body.classList.remove("is-locked");
       if (window.ScrollTrigger) ScrollTrigger.refresh();
+      stopLoadingMusic();
       maybeStartMusic();
+      updateMusicVolumeControl();
     });
   };
   if (window.gsap && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -226,9 +423,42 @@ function unlockGift() {
   }
 }
 
+function returnToLoadingScreen() {
+  if (!unlocked) return;
+
+  unlocked = false;
+  window.clearTimeout(musicRestartTimer);
+  musicRestartTimer = null;
+  musicRestartDeadline = 0;
+  hiddenRestartRemaining = null;
+  musicRequestId += 1;
+  musicStartPromise = null;
+  backgroundMusic.pause();
+  backgroundMusic.currentTime = 0;
+  window.sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
+  if (window.gsap) window.gsap.killTweensOf(lockInner);
+
+  if (window.lenis) window.lenis.scrollTo(0, { immediate: true });
+  else window.scrollTo(0, 0);
+
+  setPageInert(true);
+  document.body.classList.add("is-locked");
+  lockScreen.hidden = false;
+  lockScreen.setAttribute("aria-hidden", "false");
+  lockScreen.classList.remove("is-leaving");
+  updateMusicVolumeControl();
+  if (document.visibilityState === "visible") void startLoadingMusic();
+  lockInner.classList.remove("is-shaking");
+  lockInner.style.removeProperty("opacity");
+  lockInner.style.removeProperty("transform");
+  lockInput.value = "";
+  lockError.textContent = "";
+  lockInput.focus();
+}
+
 document.querySelector("#lock-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (lockInput.value.trim() === ACCESS_CODE) {
+  if (ACCESS_CODES.has(lockInput.value.trim())) {
     lockError.textContent = "";
     unlockGift();
     return;
@@ -241,26 +471,12 @@ document.querySelector("#lock-form").addEventListener("submit", (event) => {
 });
 
 countdownOpen.addEventListener("click", unlockGift);
-
-document.querySelector("#relock-button").addEventListener("click", () => {
-  unlocked = false;
-  stopMusic();
-  window.sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
-  lockScreen.hidden = false;
-  lockScreen.classList.remove("is-leaving");
-  lockScreen.setAttribute("aria-hidden", "false");
-  lockInner.style.removeProperty("opacity");
-  lockInner.style.removeProperty("transform");
-  lockInput.value = "";
-  lockError.textContent = "";
-  window.clearInterval(countdownTimer);
-  setPageInert(true);
-  document.body.classList.add("is-locked");
-  if (window.lenis) window.lenis.scrollTo(0, { immediate: true });
-  else window.scrollTo(0, 0);
-  lockInput.focus();
-  countdownTimer = window.setInterval(updateCountdown, 1000);
-  updateCountdown();
+footerGreeting.addEventListener("click", () => {
+  footerGreetingClicks += 1;
+  if (footerGreetingClicks === 3) {
+    footerGreetingClicks = 0;
+    returnToLoadingScreen();
+  }
 });
 
 countdownTimer = window.setInterval(updateCountdown, 1000);
@@ -272,29 +488,55 @@ if (savedUnlock) {
   lockScreen.hidden = true;
   lockScreen.setAttribute("aria-hidden", "true");
   maybeStartMusic();
+  updateMusicVolumeControl();
 } else {
   document.body.classList.add("is-locked");
   setPageInert(true);
   lockInput.focus();
+  void startLoadingMusic();
 }
 
+const memorySlides = document.querySelector("#memory-slides");
 MEMORIES.forEach((memory, index) => {
-  const slide = document.querySelectorAll(".memory-slide")[index];
-  slide.querySelector(".memory-copy .micro").textContent = `ERINNERUNG ${String(index + 1).padStart(2, "0")} · ${memory.date}`;
-  slide.querySelector(".memory-copy h3").textContent = memory.title;
-  slide.querySelector(".memory-copy p").textContent = memory.text;
-  slide.querySelector(".photo-placeholder strong").textContent = memory.title;
-  slide.querySelector(".photo-placeholder").lastChild.textContent = memory.image;
-  const image = slide.querySelector("img");
-  image.alt = `Erinnerungsfoto: ${memory.title}`;
-  image.src = memory.image;
-  image.addEventListener("load", () => {
-    image.hidden = false;
-    slide.querySelector(".photo-placeholder").hidden = true;
+  const slide = document.createElement("article");
+  slide.className = `memory-slide${index === 0 ? " is-active" : ""}`;
+  slide.setAttribute("aria-roledescription", "Folie");
+  slide.setAttribute("aria-label", `Bild ${index + 1} von ${MEMORIES.length}`);
+
+  const imageFrame = document.createElement("div");
+  imageFrame.className = "memory-image";
+  const placeholder = document.createElement("div");
+  placeholder.className = "photo-placeholder";
+  const placeholderTitle = document.createElement("strong");
+  placeholderTitle.textContent = memory.title;
+  placeholder.append(placeholderTitle, document.createTextNode(memory.image));
+  const photo = document.createElement("img");
+  photo.alt = `Erinnerungsfoto ${index + 1}: ${memory.title}, ${memory.date}`;
+  photo.loading = index === 0 ? "eager" : "lazy";
+  photo.decoding = "async";
+  photo.hidden = true;
+  imageFrame.append(placeholder, photo);
+  const copy = document.createElement("div");
+  copy.className = "memory-copy";
+  const date = document.createElement("span");
+  date.className = "micro";
+  date.textContent = `ERINNERUNG ${String(index + 1).padStart(2, "0")} · ${memory.date}`;
+  const title = document.createElement("h3");
+  title.textContent = memory.title;
+  const text = document.createElement("p");
+  text.textContent = memory.text;
+  copy.append(date, title, text);
+  slide.append(imageFrame, copy);
+  memorySlides.append(slide);
+
+  photo.addEventListener("load", () => {
+    photo.hidden = false;
+    placeholder.hidden = true;
   });
-  image.addEventListener("error", () => {
-    image.hidden = true;
+  photo.addEventListener("error", () => {
+    photo.hidden = true;
   });
+  photo.src = memory.image;
 });
 
 const slides = [...document.querySelectorAll(".memory-slide")];
@@ -304,6 +546,7 @@ let activeSlide = 0;
 
 function showSlide(index) {
   activeSlide = (index + slides.length) % slides.length;
+  slides[activeSlide].querySelector("img").loading = "eager";
   slides.forEach((slide, slideIndex) => {
     slide.classList.toggle("is-active", slideIndex === activeSlide);
     slide.setAttribute("aria-hidden", String(slideIndex !== activeSlide));
@@ -353,8 +596,8 @@ function animateArtwork(artworks, reduceMotion) {
     return;
   }
 
-  const ambientArtworks = artworks.filter((artwork) => artwork !== heroArtwork);
-  heroArtwork?.render(0);
+  const ambientArtworks = artworks.filter((artwork) => artwork !== flowerArtwork);
+  flowerArtwork?.render(0);
   ambientArtworks.forEach((artwork) => artwork.render(0));
 
   if (window.gsap) {
@@ -402,15 +645,17 @@ function startExperience() {
   activeArtworks = canvases.map((canvas) => window.AsciiArt.createAsciiArt(canvas, {
     kind: canvas.dataset.asciiKind,
     seed: `${GIFT.recipient}-${canvas.id}`,
-    density: canvas.id === "hero-art" ? .92 : .96,
     featuredPhrase: canvas.id === "story-art" ? ROMANIAN_FEATURED_PHRASE : "",
     featuredSubphrase: canvas.id === "story-art" ? ROMANIAN_FEATURED_SUBPHRASE : "",
     palette: {
-      stem: "#71806d",
-      leaf: "#839077",
-      petal: "#bd6579",
-      petalLight: "#d18b98",
-      berry: "#8f3d53",
+      stem: "#668260",
+      leaf: "#8ca778",
+      petal: "#d45691",
+      petalLight: "#f2a9c8",
+      berry: "#9b3970",
+      purplePetal: "#8760b3",
+      purplePetalLight: "#c5a5e8",
+      purpleBerry: "#5e4285",
       heart: "#97384f",
       heartFill: "#c46b7d",
       heartSide: "#762c40",
@@ -418,7 +663,7 @@ function startExperience() {
       quiet: "#76676b"
     }
   }));
-  heroArtwork = activeArtworks[canvases.findIndex((canvas) => canvas.id === "hero-art")] ?? null;
+  flowerArtwork = activeArtworks[canvases.findIndex((canvas) => canvas.id === "flowers-art")] ?? null;
   animateArtwork(activeArtworks, reduceMotion);
 
   if (window.Lenis && !reduceMotion) {
@@ -436,25 +681,30 @@ function startExperience() {
   }
 
   if (!window.gsap || !window.ScrollTrigger || reduceMotion) {
+    if (!reduceMotion) flowerArtwork?.render(1);
     document.querySelectorAll(".reveal").forEach((element) => { element.style.opacity = "1"; });
-    const counter = document.querySelector("[data-call-counter]");
-    counter.textContent = `${CALL_HOURS}+`;
+    document.querySelector("[data-call-counter]").textContent = `${CALL_HOURS}+`;
+    document.querySelectorAll("[data-infinity-counter]").forEach((counter) => {
+      counter.textContent = "∞";
+    });
     return;
   }
 
   gsap.registerPlugin(ScrollTrigger);
   if (window.lenis) window.lenis.on("scroll", ScrollTrigger.update);
-  if (heroArtwork) {
-    const heroCanvas = document.querySelector("#hero-art");
+  if (flowerArtwork) {
+    const flowerSection = document.querySelector("#blumen");
+    const flowerStage = document.querySelector("#flowers-stage");
+    const bloomDistance = () => Math.round(Math.min(window.innerHeight * 1.2, 1000));
     ScrollTrigger.create({
-      trigger: heroCanvas,
-      pin: heroCanvas,
+      trigger: flowerSection,
+      pin: flowerStage,
       start: "top top",
-      end: () => `+=${Math.round(window.innerHeight * 3)}`,
+      end: () => `+=${bloomDistance()}`,
       scrub: true,
       anticipatePin: 1,
       invalidateOnRefresh: true,
-      onUpdate: (self) => heroArtwork.render(self.progress)
+      onUpdate: (self) => flowerArtwork.render(self.progress)
     });
   }
   gsap.utils.toArray(".reveal").forEach((element) => {
@@ -472,10 +722,25 @@ function startExperience() {
   const count = { value: 0 };
   gsap.to(count, {
     value: CALL_HOURS,
-    duration: 1.8,
-    ease: "power3.out",
+    duration: 2.4,
+    ease: "power4.in",
     scrollTrigger: { trigger: counter, start: "top 88%", once: true },
-    onUpdate: () => { counter.textContent = `${Math.round(count.value)}+`; }
+    onUpdate: () => { counter.textContent = `${Math.floor(count.value)}+`; },
+    onComplete: () => { counter.textContent = `${CALL_HOURS}+`; }
+  });
+  document.querySelectorAll("[data-infinity-counter]").forEach((infinityCounter) => {
+    const infinity = { value: 0 };
+    gsap.to(infinity, {
+      value: 200,
+      duration: 1.35,
+      ease: "power4.in",
+      scrollTrigger: { trigger: infinityCounter, start: "top 88%", once: true },
+      onUpdate: () => { infinityCounter.textContent = String(Math.floor(infinity.value)); },
+      onComplete: () => {
+        infinityCounter.textContent = "200";
+        gsap.delayedCall(.35, () => { infinityCounter.textContent = "∞"; });
+      }
+    });
   });
   ScrollTrigger.refresh();
 }

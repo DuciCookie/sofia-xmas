@@ -1,5 +1,4 @@
 (() => {
-  const ramp = " .,:;+*#@";
   const HEART_PHRASES = [
     "Te iubesc", // Moldawisch / Rumänisch
     "Ich hab dich lieb", // Deutsch
@@ -53,6 +52,9 @@
     petal: "#bd6579",
     petalLight: "#d18b98",
     berry: "#8f3d53",
+    purplePetal: "#8f67ae",
+    purplePetalLight: "#c5a1df",
+    purpleBerry: "#68447f",
     heart: "#97384f",
     heartFill: "#c46b7d",
     heartSide: "#762c40",
@@ -80,29 +82,36 @@
     return Math.max(min, Math.min(max, value));
   }
 
+  function randomizeUniquePhrases(phrases) {
+    const unique = [...new Map(phrases.map((phrase) => [
+      phrase.normalize("NFC").toLocaleLowerCase(),
+      phrase
+    ])).values()];
+    for (let index = unique.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [unique[index], unique[swapIndex]] = [unique[swapIndex], unique[index]];
+    }
+    return unique;
+  }
+
   function createAsciiArt(canvas, options = {}) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas 2D context is unavailable.");
 
+    const phrases = Array.isArray(options.phrases) && options.phrases.length
+      ? options.phrases
+      : HEART_PHRASES;
     const config = {
       kind: options.kind ?? canvas.dataset.asciiKind ?? "lilies",
       seed: seedNumber(options.seed ?? canvas.id),
-      density: clamp(options.density ?? .9, .15, 1),
       palette: { ...defaults, ...options.palette },
       featuredPhrase: options.featuredPhrase ?? "",
       featuredSubphrase: options.featuredSubphrase ?? "",
-      phrases: Array.isArray(options.phrases) && options.phrases.length
-        ? options.phrases
-        : HEART_PHRASES
+      phrases: randomizeUniquePhrases(phrases)
     };
     let progress = 0;
     let width = 0;
     let height = 0;
-    let fontSize = 12;
-    let cellWidth = 7.2;
-    let columns = 0;
-    let rows = 0;
-    let cells = [];
 
     function resize() {
       const bounds = canvas.getBoundingClientRect();
@@ -110,155 +119,310 @@
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       width = bounds.width;
       height = bounds.height;
-      fontSize = Math.max(9, Math.min(13, width / 42));
-      context.font = `${fontSize}px "JetBrains Mono", "Courier New", monospace`;
-      cellWidth = context.measureText("M").width;
-      columns = Math.max(12, Math.floor(width / cellWidth));
-      rows = Math.max(10, Math.floor(height / fontSize));
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
         canvas.width = Math.round(width * ratio);
         canvas.height = Math.round(height * ratio);
       }
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.font = `${fontSize}px "JetBrains Mono", "Courier New", monospace`;
-      context.textBaseline = "top";
-      cells = Array.from({ length: rows }, () => Array(columns).fill(null));
       return true;
     }
 
-    function place(x, y, character, color, priority = 1) {
-      const column = Math.round(x);
-      const row = Math.round(y);
-      if (column < 0 || column >= columns || row < 0 || row >= rows) return;
-      const current = cells[row][column];
-      if (!current || priority >= current.priority) cells[row][column] = { character, color, priority };
-    }
-
-    function glyph(intensity) {
-      const index = Math.round(clamp(intensity) * (ramp.length - 1));
-      return ramp[Math.max(1, index)];
-    }
-
-    function stemPoint(startX, endX, endY, bend, amount) {
+    function cubicPoint(curve, amount) {
+      const inverse = 1 - amount;
       return {
-        x: startX + (endX - startX) * amount + Math.sin(amount * Math.PI) * bend,
-        y: rows - 3 + (endY - (rows - 3)) * amount
+        x: inverse ** 3 * curve.start.x + 3 * inverse ** 2 * amount * curve.control1.x
+          + 3 * inverse * amount ** 2 * curve.control2.x + amount ** 3 * curve.end.x,
+        y: inverse ** 3 * curve.start.y + 3 * inverse ** 2 * amount * curve.control1.y
+          + 3 * inverse * amount ** 2 * curve.control2.y + amount ** 3 * curve.end.y
       };
     }
 
-    function drawStem(startX, endX, endY, bend, stemProgress) {
-      const limit = clamp(stemProgress);
-      for (let amount = 0; amount <= limit; amount += .035) {
-        const point = stemPoint(startX, endX, endY, bend, amount);
-        const next = stemPoint(startX, endX, endY, bend, Math.min(limit, amount + .02));
-        const mark = Math.abs(next.x - point.x) < .16 ? "|" : next.x < point.x ? "/" : "\\";
-        place(point.x, point.y, mark, config.palette.stem, 2);
+    function drawStem(curve, amount) {
+      if (amount <= 0) return;
+      context.beginPath();
+      const steps = Math.max(2, Math.ceil(amount * 42));
+      for (let step = 0; step <= steps; step += 1) {
+        const point = cubicPoint(curve, amount * step / steps);
+        if (step === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
       }
+      context.strokeStyle = config.palette.stem;
+      context.lineWidth = Math.max(1.5, width * .005);
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.stroke();
     }
 
-    function drawLeaf(startX, endX, endY, bend, amount, side, index) {
-      const point = stemPoint(startX, endX, endY, bend, amount);
-      const length = 2 + clamp((progress - .38 - index * .035) / .23) * 3;
-      for (let step = 0; step <= length; step += .5) {
-        const along = step / length;
-        const x = point.x + side * step;
-        const axisY = point.y - along * .65;
-        const widthAtPoint = Math.sin(along * Math.PI) * 1.1;
-        const upper = side < 0 ? "/" : "\\";
-        const lower = side < 0 ? "\\" : "/";
-        place(x, axisY - widthAtPoint, upper, config.palette.leaf, 3);
-        place(x, axisY + widthAtPoint, lower, config.palette.leaf, 3);
-      }
-      place(point.x, point.y, side < 0 ? "<" : ">", config.palette.leaf, 4);
+    function drawLeaf(point, angle, scale) {
+      if (scale <= 0) return;
+      const length = Math.min(width * .13, height * .14);
+      const breadth = length * .31;
+      context.save();
+      context.translate(point.x, point.y);
+      context.rotate(angle);
+      context.scale(scale, scale);
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.bezierCurveTo(length * .24, -breadth, length * .74, -breadth * .85, length, 0);
+      context.bezierCurveTo(length * .73, breadth * .8, length * .25, breadth, 0, 0);
+      context.closePath();
+      context.fillStyle = config.palette.leaf;
+      context.globalAlpha = .72;
+      context.fill();
+      context.globalAlpha = .65;
+      context.lineWidth = Math.max(1, width * .0025);
+      context.strokeStyle = config.palette.stem;
+      context.stroke();
+      context.beginPath();
+      context.moveTo(2, 0);
+      context.quadraticCurveTo(length * .52, 0, length * .94, 0);
+      context.stroke();
+      context.restore();
     }
 
-    function drawLily(centerX, centerY, openness, size, rotation = 0) {
+    function flowerColors(tone) {
+      if (tone === "purple") {
+        return {
+          petal: config.palette.purplePetal,
+          petalLight: config.palette.purplePetalLight,
+          berry: config.palette.purpleBerry
+        };
+      }
+      return {
+        petal: config.palette.petal,
+        petalLight: config.palette.petalLight,
+        berry: config.palette.berry
+      };
+    }
+
+    function drawBud(centerX, centerY, amount, size, tone = "pink") {
+      if (amount <= 0) return;
+      const budHeight = Math.min(width * .17, height * .24) * size;
+      const budWidth = budHeight * .42;
+      const colors = flowerColors(tone);
+      context.save();
+      context.translate(centerX, centerY);
+      context.scale(amount, amount);
+      context.beginPath();
+      context.moveTo(0, budHeight * .18);
+      context.bezierCurveTo(-budWidth, -budHeight * .08, -budWidth * .72, -budHeight * .78, 0, -budHeight);
+      context.bezierCurveTo(budWidth * .72, -budHeight * .78, budWidth, -budHeight * .08, 0, budHeight * .18);
+      context.closePath();
+      const fill = context.createLinearGradient(-budWidth, -budHeight, budWidth, budHeight * .2);
+      fill.addColorStop(0, colors.petalLight);
+      fill.addColorStop(1, colors.petal);
+      context.fillStyle = fill;
+      context.globalAlpha = .92;
+      context.fill();
+      context.strokeStyle = colors.berry;
+      context.lineWidth = Math.max(1, width * .0025);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(-budWidth * .72, budHeight * .1);
+      context.quadraticCurveTo(0, -budHeight * .12, budWidth * .72, budHeight * .1);
+      context.lineTo(0, budHeight * .37);
+      context.closePath();
+      context.fillStyle = config.palette.leaf;
+      context.globalAlpha = .9;
+      context.fill();
+      context.restore();
+    }
+
+    function drawFlower(centerX, centerY, openness, size, rotation, tone = "pink") {
       if (openness <= 0) return;
-      const radiusX = Math.min(14, columns * .25) * size;
-      const radiusY = Math.min(8.5, rows * .14) * size;
-      const firstColumn = Math.max(0, Math.floor(centerX - radiusX - 1));
-      const lastColumn = Math.min(columns - 1, Math.ceil(centerX + radiusX + 1));
-      const firstRow = Math.max(0, Math.floor(centerY - radiusY - 1));
-      const lastRow = Math.min(rows - 1, Math.ceil(centerY + radiusY + 1));
+      const petalLength = Math.min(width * .19, height * .25) * size;
+      const petalWidth = petalLength * .34;
+      const growth = .32 + openness * .68;
+      const colors = flowerColors(tone);
+      context.save();
+      context.translate(centerX, centerY);
+      context.rotate(rotation);
+      context.globalAlpha = .7 + openness * .3;
+      [0, 3, 1, 4, 2, 5].forEach((index) => {
+        const length = petalLength * (index % 2 ? .88 : 1);
+        const halfWidth = petalWidth * (index % 2 ? .9 : 1);
+        context.save();
+        context.rotate(index * Math.PI / 3);
+        context.scale(growth, growth);
+        context.beginPath();
+        context.moveTo(0, 2);
+        context.bezierCurveTo(-halfWidth, -length * .24, -halfWidth * 1.08, -length * .76, 0, -length);
+        context.bezierCurveTo(halfWidth * 1.08, -length * .76, halfWidth, -length * .24, 0, 2);
+        context.closePath();
+        const fill = context.createLinearGradient(-halfWidth, 0, halfWidth, -length);
+        fill.addColorStop(0, colors.petalLight);
+        fill.addColorStop(.58, index % 2 ? colors.petal : colors.petalLight);
+        fill.addColorStop(1, colors.petal);
+        context.fillStyle = fill;
+        context.fill();
+        context.strokeStyle = colors.petalLight;
+        context.lineWidth = Math.max(1, width * .002);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(0, -length * .12);
+        context.quadraticCurveTo(halfWidth * .1, -length * .48, 0, -length * .83);
+        context.strokeStyle = "rgba(255, 240, 238, .62)";
+        context.lineWidth = Math.max(1, width * .002);
+        context.stroke();
+        context.restore();
+      });
 
-      for (let row = firstRow; row <= lastRow; row += 1) {
-        for (let column = firstColumn; column <= lastColumn; column += 1) {
-          const x = (column - centerX) / radiusX;
-          const y = (row - centerY) / radiusY;
-          const angle = Math.atan2(y, x) - rotation;
-          const lobe = Math.pow(Math.abs(Math.cos(angle * 3)), .72);
-          const boundary = .43 + .57 * lobe;
-          const grownRadius = boundary * clamp(openness);
-          const radius = Math.hypot(x, y);
-          if (radius > grownRadius) continue;
-
-          const petal = ((Math.round(angle / (Math.PI / 3)) % 6) + 6) % 6;
-          const fullness = 1 - radius / grownRadius;
-          const centerline = Math.abs(Math.sin(angle - petal * Math.PI / 3)) < .055
-            && radius > .2 && radius < grownRadius * .78;
-          const tip = radius > grownRadius * .9 && lobe > .9;
-          const character = tip ? "'" : centerline ? ":" : glyph(.22 + fullness * .72 + lobe * .06);
-          const petalColor = petal % 2 === 0 ? config.palette.petal : config.palette.petalLight;
-          place(column, row, character, petalColor, 5);
-        }
+      context.globalAlpha = 1;
+      context.beginPath();
+      context.arc(0, 0, petalLength * .11, 0, Math.PI * 2);
+      const center = context.createRadialGradient(-petalLength * .03, -petalLength * .04, 0, 0, 0, petalLength * .12);
+      center.addColorStop(0, config.palette.sparkle);
+      center.addColorStop(1, colors.berry);
+      context.fillStyle = center;
+      context.fill();
+      for (let filament = -1; filament <= 1; filament += 1) {
+        context.beginPath();
+        context.moveTo(filament * petalLength * .025, 0);
+        context.quadraticCurveTo(filament * petalLength * .08, -petalLength * .1, filament * petalLength * .12, -petalLength * .16);
+        context.strokeStyle = colors.berry;
+        context.lineWidth = Math.max(1, width * .003);
+        context.stroke();
+        context.beginPath();
+        context.arc(filament * petalLength * .12, -petalLength * .16, Math.max(1.5, petalLength * .025), 0, Math.PI * 2);
+        context.fillStyle = config.palette.sparkle;
+        context.fill();
       }
-
-      for (let filament = 0; filament < 5; filament += 1) {
-        const angle = rotation + (filament / 5) * Math.PI * 2;
-        const tipX = centerX + Math.cos(angle) * 2.4;
-        const tipY = centerY + Math.sin(angle) * 1.8;
-        for (let step = .25; step < 1; step += .16) {
-          const mark = Math.abs(Math.cos(angle)) < .35 ? "|" : Math.sin(angle) * Math.cos(angle) > 0 ? "\\" : "/";
-          place(centerX + (tipX - centerX) * step, centerY + (tipY - centerY) * step, mark, config.palette.berry, 6);
-        }
-        place(tipX, tipY, "o", config.palette.berry, 7);
-      }
-      place(centerX, centerY, "@", config.palette.berry, 8);
-    }
-
-    function drawBud(centerX, centerY, openness) {
-      const visible = clamp(openness);
-      if (!visible) return;
-      const halfWidth = .45 + visible * 1.2;
-      const height = .65 + visible * 1.5;
-      for (let row = -height; row <= height; row += .5) {
-        const widthAtRow = halfWidth * Math.sqrt(Math.max(0, 1 - (row / (height + .4)) ** 2));
-        const left = centerX - widthAtRow;
-        const right = centerX + widthAtRow;
-        place(left, centerY + row, row < 0 ? "/" : "\\", config.palette.petal, 5);
-        place(right, centerY + row, row < 0 ? "\\" : "/", config.palette.petal, 5);
-        if (row === 0) place(centerX, centerY, ":", config.palette.petal, 5);
-      }
-      place(centerX, centerY - height, "*", config.palette.petal, 6);
+      context.restore();
     }
 
     function drawLilies() {
-      const baseX = columns * .6;
+      const stemStart = { x: width * .5, y: height * 1.02 };
       const flowers = [
-        { x: columns * .53, y: rows * .59 / 1.92, bend: -.75, size: 1, delay: 0, rotation: -.22 },
-        { x: columns * .29, y: rows * 1.13 / 1.92, bend: -.2, size: .92, delay: .03, rotation: .16 },
-        { x: columns * .69, y: rows * 1.31 / 1.92, bend: .45, size: .72, delay: .06, rotation: -.08 }
+        { x: width * .5, y: height * .29, size: 1.16, delay: 0, rotation: -.08, bend: -.02, tone: "pink" },
+        { x: width * .29, y: height * .37, size: .88, delay: .02, rotation: .13, bend: -.13, tone: "purple" },
+        { x: width * .71, y: height * .37, size: .88, delay: .04, rotation: -.12, bend: .13, tone: "pink" },
+        { x: width * .13, y: height * .49, size: .7, delay: .06, rotation: .18, bend: -.21, tone: "purple" },
+        { x: width * .87, y: height * .49, size: .7, delay: .08, rotation: -.16, bend: .21, tone: "purple" },
+        { x: width * .41, y: height * .49, size: .72, delay: .1, rotation: .1, bend: -.08, tone: "pink" },
+        { x: width * .59, y: height * .49, size: .72, delay: .12, rotation: -.1, bend: .08, tone: "purple" }
       ];
       const stemProgress = clamp(progress / .36);
+      const leafProgress = clamp((progress - .3) / .28);
 
       flowers.forEach((flower, index) => {
-        drawStem(baseX, flower.x, flower.y + 1, flower.bend, stemProgress);
-        [.48, .68, .82].forEach((amount, leafIndex) => {
-          const revealAt = .38 + index * .015 + leafIndex * .02;
-          if (progress < revealAt) return;
-          drawLeaf(baseX, flower.x, flower.y + 1, flower.bend, amount, (leafIndex + index) % 2 ? 1 : -1, leafIndex);
-        });
+        const curve = {
+          start: stemStart,
+          control1: { x: stemStart.x + width * flower.bend, y: height * .76 },
+          control2: { x: flower.x - width * flower.bend * .3, y: flower.y + height * .22 },
+          end: { x: flower.x, y: flower.y + height * .08 }
+        };
+        drawStem(curve, stemProgress);
+        if (index === 0) {
+          drawLeaf(cubicPoint(curve, .58), Math.PI * .84, leafProgress);
+          drawLeaf(cubicPoint(curve, .78), -.36, leafProgress);
+        } else {
+          drawLeaf(cubicPoint(curve, .64), index % 2 ? Math.PI * .9 : -.25, leafProgress);
+        }
 
-        const budGrowth = clamp((progress - .55 - flower.delay) / .1);
-        const bloomOpen = clamp((progress - .65 - flower.delay) / .28);
-        drawBud(flower.x, flower.y, budGrowth * (1 - bloomOpen));
-        drawLily(
-          flower.x,
-          flower.y,
-          bloomOpen,
-          flower.size * (.92 + bloomOpen * .08),
-          flower.rotation + (1 - bloomOpen) * .05
-        );
+        const budGrowth = clamp((progress - .5 - flower.delay) / .14);
+        const bloomOpen = clamp((progress - .62 - flower.delay) / .3);
+        drawBud(flower.x, flower.y, budGrowth * (1 - bloomOpen), flower.size, flower.tone);
+        drawFlower(flower.x, flower.y, bloomOpen, flower.size, flower.rotation + bloomOpen * .06, flower.tone);
+      });
+    }
+
+    function drawDaisyBud(centerX, centerY, amount, size, tone) {
+      if (amount <= 0) return;
+      const budSize = Math.min(width * .055, height * .075) * size;
+      const colors = flowerColors(tone);
+      context.save();
+      context.translate(centerX, centerY);
+      context.scale(amount, amount);
+      context.beginPath();
+      context.ellipse(0, -budSize * .2, budSize * .48, budSize * .62, 0, 0, Math.PI * 2);
+      context.fillStyle = colors.petal;
+      context.fill();
+      context.strokeStyle = colors.berry;
+      context.lineWidth = Math.max(1, width * .002);
+      context.stroke();
+      for (let sepal = 0; sepal < 5; sepal += 1) {
+        context.save();
+        context.rotate(sepal * Math.PI * 2 / 5);
+        context.beginPath();
+        context.ellipse(0, budSize * .16, budSize * .12, budSize * .43, 0, 0, Math.PI * 2);
+        context.fillStyle = config.palette.leaf;
+        context.fill();
+        context.restore();
+      }
+      context.restore();
+    }
+
+    function drawDaisy(centerX, centerY, openness, size, rotation, tone) {
+      if (openness <= 0) return;
+      const petalLength = Math.min(width * .16, height * .2) * size;
+      const petalWidth = petalLength * .42;
+      const growth = .24 + openness * .76;
+      const colors = flowerColors(tone);
+      context.save();
+      context.translate(centerX, centerY);
+      context.rotate(rotation);
+      context.globalAlpha = .65 + openness * .35;
+      for (let petal = 0; petal < 10; petal += 1) {
+        context.save();
+        context.rotate(petal * Math.PI * 2 / 10);
+        context.scale(growth, growth);
+        context.beginPath();
+        context.ellipse(0, -petalLength * .48, petalWidth * .5, petalLength * .52, 0, 0, Math.PI * 2);
+        const fill = context.createLinearGradient(0, -petalLength * .1, 0, -petalLength);
+        fill.addColorStop(0, colors.petalLight);
+        fill.addColorStop(1, colors.petal);
+        context.fillStyle = fill;
+        context.fill();
+        context.strokeStyle = colors.petalLight;
+        context.lineWidth = Math.max(1, width * .002);
+        context.stroke();
+        context.restore();
+      }
+
+      context.globalAlpha = 1;
+      context.beginPath();
+      context.arc(0, 0, petalLength * .19, 0, Math.PI * 2);
+      const center = context.createRadialGradient(-petalLength * .05, -petalLength * .06, 0, 0, 0, petalLength * .2);
+      center.addColorStop(0, config.palette.sparkle);
+      center.addColorStop(1, colors.berry);
+      context.fillStyle = center;
+      context.fill();
+      for (let seed = 0; seed < 12; seed += 1) {
+        const angle = seed * Math.PI * 2 / 12;
+        context.beginPath();
+        context.arc(Math.cos(angle) * petalLength * .12, Math.sin(angle) * petalLength * .12, Math.max(1, petalLength * .012), 0, Math.PI * 2);
+        context.fillStyle = config.palette.sparkle;
+        context.fill();
+      }
+      context.restore();
+    }
+
+    function drawDaisies() {
+      const stemStart = { x: width * .5, y: height * 1.02 };
+      const flowers = [
+        { x: width * .5, y: height * .32, size: 1.12, delay: 0, rotation: -.05, bend: -.02, tone: "purple" },
+        { x: width * .28, y: height * .43, size: .9, delay: .04, rotation: .12, bend: -.14, tone: "pink" },
+        { x: width * .72, y: height * .43, size: .9, delay: .08, rotation: -.12, bend: .14, tone: "purple" },
+        { x: width * .13, y: height * .56, size: .7, delay: .12, rotation: .18, bend: -.22, tone: "pink" },
+        { x: width * .87, y: height * .56, size: .7, delay: .16, rotation: -.18, bend: .22, tone: "purple" }
+      ];
+      const stemProgress = clamp(progress / .34);
+      const leafProgress = clamp((progress - .24) / .3);
+
+      flowers.forEach((flower, index) => {
+        const curve = {
+          start: stemStart,
+          control1: { x: stemStart.x + width * flower.bend, y: height * .77 },
+          control2: { x: flower.x - width * flower.bend * .3, y: flower.y + height * .2 },
+          end: { x: flower.x, y: flower.y + height * .08 }
+        };
+        drawStem(curve, stemProgress);
+        drawLeaf(cubicPoint(curve, index % 2 ? .62 : .7), index % 2 ? Math.PI * .9 : -.3, leafProgress);
+
+        const budGrowth = clamp((progress - .48 - flower.delay) / .16);
+        const bloomOpen = clamp((progress - .61 - flower.delay) / .3);
+        drawDaisyBud(flower.x, flower.y, budGrowth * (1 - bloomOpen), flower.size, flower.tone);
+        drawDaisy(flower.x, flower.y, bloomOpen, flower.size, flower.rotation + bloomOpen * .08, flower.tone);
       });
     }
 
@@ -266,20 +430,76 @@
       if (progress <= 0) return;
       const centerX = width / 2;
       const centerY = height * .47;
-      const heartWidth = Math.min(width * .92, height * .78);
-      const heartHeight = Math.min(height * .56, heartWidth * 1.08);
+      const heartWidth = Math.min(width * .98, height * .85);
+      const heartHeight = Math.min(height * .62, heartWidth * 1.08);
       const scale = .84 + progress * .16;
       const top = centerY - heartHeight * .52;
       const bottom = centerY + heartHeight * .47;
+      const leftTop = { x: centerX - heartWidth * .32, y: top + heartHeight * .02 };
+      const notch = { x: centerX, y: centerY - heartHeight * .28 };
+      const rightTop = { x: centerX + heartWidth * .32, y: top + heartHeight * .02 };
+      const heartCurves = [
+        {
+          start: { x: centerX, y: bottom },
+          control1: { x: centerX - heartWidth * .58, y: centerY + heartHeight * .08 },
+          control2: { x: centerX - heartWidth * .56, y: centerY - heartHeight * .34 },
+          end: leftTop
+        },
+        {
+          start: leftTop,
+          control1: { x: centerX - heartWidth * .15, y: top - heartHeight * .12 },
+          control2: { x: centerX - heartWidth * .025, y: top + heartHeight * .04 },
+          end: notch
+        },
+        {
+          start: notch,
+          control1: { x: centerX + heartWidth * .025, y: top + heartHeight * .04 },
+          control2: { x: centerX + heartWidth * .15, y: top - heartHeight * .12 },
+          end: rightTop
+        },
+        {
+          start: rightTop,
+          control1: { x: centerX + heartWidth * .56, y: centerY - heartHeight * .34 },
+          control2: { x: centerX + heartWidth * .58, y: centerY + heartHeight * .08 },
+          end: { x: centerX, y: bottom }
+        }
+      ];
 
       function heartPath() {
         context.beginPath();
-        context.moveTo(centerX, bottom);
-        context.bezierCurveTo(centerX - heartWidth * .58, centerY + heartHeight * .08, centerX - heartWidth * .56, centerY - heartHeight * .34, centerX - heartWidth * .32, top + heartHeight * .02);
-        context.bezierCurveTo(centerX - heartWidth * .15, top - heartHeight * .12, centerX - heartWidth * .025, top + heartHeight * .04, centerX, centerY - heartHeight * .28);
-        context.bezierCurveTo(centerX + heartWidth * .025, top + heartHeight * .04, centerX + heartWidth * .15, top - heartHeight * .12, centerX + heartWidth * .32, top + heartHeight * .02);
-        context.bezierCurveTo(centerX + heartWidth * .56, centerY - heartHeight * .34, centerX + heartWidth * .58, centerY + heartHeight * .08, centerX, bottom);
+        context.moveTo(heartCurves[0].start.x, heartCurves[0].start.y);
+        heartCurves.forEach((curve) => {
+          context.bezierCurveTo(
+            curve.control1.x, curve.control1.y,
+            curve.control2.x, curve.control2.y,
+            curve.end.x, curve.end.y
+          );
+        });
         context.closePath();
+      }
+
+      function heartIntervalsAt(y, minimumWidth) {
+        const intersections = [];
+        heartCurves.forEach((curve) => {
+          let previous = curve.start;
+          for (let step = 1; step <= 64; step += 1) {
+            const point = cubicPoint(curve, step / 64);
+            if ((previous.y <= y && point.y > y) || (point.y <= y && previous.y > y)) {
+              const amount = (y - previous.y) / (point.y - previous.y);
+              intersections.push(previous.x + (point.x - previous.x) * amount);
+            }
+            previous = point;
+          }
+        });
+        intersections.sort((left, right) => left - right);
+        const inset = Math.max(2, fontSize * .3);
+        const intervals = [];
+        for (let index = 0; index + 1 < intersections.length; index += 2) {
+          const left = intersections[index] + inset;
+          const right = intersections[index + 1] - inset;
+          if (right - left >= minimumWidth) intervals.push({ left, right, width: right - left });
+        }
+        return intervals;
       }
 
       context.save();
@@ -304,50 +524,77 @@
       context.save();
       heartPath();
       context.clip();
-      const fontSize = Math.max(8, Math.min(12, width / 38));
-      const lineHeight = fontSize * 1.2;
-      context.font = `${fontSize}px "JetBrains Mono", "Courier New", monospace`;
+      const fontSize = Math.max(10, Math.min(13, width / 25));
+      const lineHeight = fontSize * 1.28;
+      context.font = `500 ${fontSize}px "JetBrains Mono", "Courier New", monospace`;
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillStyle = "#fff6f4";
-      const firstLine = centerY - heartHeight * .4;
-      const lineCount = Math.ceil((heartHeight * .78) / lineHeight);
-      for (let row = 0; row < lineCount; row += 1) {
-        if (row / lineCount > progress) break;
-        const start = Math.floor(row * config.phrases.length / lineCount);
-        const end = Math.floor((row + 1) * config.phrases.length / lineCount);
-        const phrases = config.phrases.slice(start, Math.max(start + 1, end));
-        if (!phrases.length) phrases.push(config.phrases[row % config.phrases.length]);
+      const minimumIntervalWidth = fontSize * 4;
+      const rows = [];
+      for (let y = centerY - heartHeight * .6 + lineHeight / 2; y < centerY + heartHeight * .42; y += lineHeight) {
+        const intervals = heartIntervalsAt(y, minimumIntervalWidth);
+        const rowWidth = intervals.reduce((total, interval) => total + interval.width, 0);
+        if (rowWidth) rows.push({ y, intervals, width: rowWidth });
+      }
 
-        const displayPhrase = (phrase) => phrase === "Seni seviyorum"
-          ? phrase.toLocaleUpperCase("tr-TR")
-          : phrase.toLocaleUpperCase();
-        const gap = fontSize * .85;
-        const items = phrases.map((phrase) => {
-          const text = displayPhrase(phrase);
-          return { text, width: context.measureText(text).width };
-        });
-        const availableWidth = heartWidth * .92;
-        let rowWidth = items.reduce((total, item) => total + item.width, 0) + gap * (items.length - 1);
-        let repeatIndex = 0;
-        while (rowWidth < availableWidth * .78 && repeatIndex < phrases.length * 2) {
-          const phrase = items[repeatIndex % items.length];
-          const nextWidth = rowWidth + gap + phrase.width;
-          if (nextWidth > availableWidth * .96) break;
-          items.push(phrase);
-          rowWidth = nextWidth;
-          repeatIndex += 1;
+      const totalRowWidth = rows.reduce((total, row) => total + row.width, 0);
+      let phraseIndex = 0;
+      let usedWidth = 0;
+      rows.forEach((row, rowIndex) => {
+        if (rowIndex / rows.length > progress || phraseIndex >= config.phrases.length) return;
+        const start = phraseIndex;
+        usedWidth += row.width;
+        const proportionalEnd = Math.floor(usedWidth / totalRowWidth * config.phrases.length);
+        const minimumCount = row.intervals.length > 1 ? row.intervals.length : 1;
+        const end = rowIndex === rows.length - 1
+          ? config.phrases.length
+          : Math.min(config.phrases.length, Math.max(proportionalEnd, start + minimumCount));
+        const phrases = config.phrases.slice(start, end);
+        phraseIndex = end;
+
+        const intervalGroups = row.intervals.map(() => []);
+        if (row.intervals.length > 1 && phrases.length === 1) {
+          intervalGroups[rowIndex % row.intervals.length].push(phrases[0]);
+        } else {
+          let phraseOffset = 0;
+          row.intervals.forEach((interval, intervalIndex) => {
+            const remaining = phrases.length - phraseOffset;
+            const remainingIntervals = row.intervals.length - intervalIndex;
+            const proportionalCount = Math.round(phrases.length * interval.width / row.width);
+            const count = intervalIndex === row.intervals.length - 1
+              ? remaining
+              : Math.min(remaining, Math.max(remaining >= remainingIntervals ? 1 : 0, proportionalCount));
+            intervalGroups[intervalIndex] = phrases.slice(phraseOffset, phraseOffset + count);
+            phraseOffset += count;
+          });
+          if (phraseOffset < phrases.length) intervalGroups[0].push(...phrases.slice(phraseOffset));
         }
 
-        const scale = Math.min(1, availableWidth / rowWidth);
-        let x = centerX - rowWidth * scale / 2;
-        items.forEach((item, index) => {
-          context.direction = /[\u0590-\u08ff]/u.test(item.text) ? "rtl" : "ltr";
-          const itemWidth = item.width * scale;
-          context.fillText(item.text, x + itemWidth / 2, firstLine + row * lineHeight, itemWidth);
-          x += itemWidth + (index < items.length - 1 ? gap * scale : 0);
+        row.intervals.forEach((interval, intervalIndex) => {
+          const group = intervalGroups[intervalIndex];
+          if (!group.length) return;
+          const items = group.map((phrase) => {
+            const text = phrase === "Seni seviyorum"
+              ? phrase.toLocaleUpperCase("tr-TR")
+              : phrase.toLocaleUpperCase();
+            return { text, width: context.measureText(text).width };
+          });
+          const textWidth = items.reduce((total, item) => total + item.width, 0);
+          const gap = items.length > 1
+            ? Math.max(fontSize * .3, (interval.width - textWidth) / (items.length - 1))
+            : 0;
+          const rowWidth = textWidth + gap * (items.length - 1);
+          const textScale = Math.min(1, interval.width / rowWidth);
+          let x = interval.left + (interval.width - rowWidth * textScale) / 2;
+          items.forEach((item, index) => {
+            context.direction = /[\u0590-\u08ff]/u.test(item.text) ? "rtl" : "ltr";
+            const itemWidth = item.width * textScale;
+            context.fillText(item.text, x + itemWidth / 2, row.y, itemWidth);
+            x += itemWidth + (index < items.length - 1 ? gap * textScale : 0);
+          });
         });
-      }
+      });
       context.restore();
 
       heartPath();
@@ -393,12 +640,8 @@
       if (!resize()) return;
       context.clearRect(0, 0, width, height);
       if (config.kind === "heart") drawHeart();
+      else if (config.kind === "daisies") drawDaisies();
       else drawLilies();
-      cells.forEach((row, y) => row.forEach((cell, x) => {
-        if (!cell || cell.character === " ") return;
-        context.fillStyle = cell.color;
-        context.fillText(cell.character, x * cellWidth, y * fontSize);
-      }));
     }
 
     const resizeObserver = new ResizeObserver(() => draw(progress));

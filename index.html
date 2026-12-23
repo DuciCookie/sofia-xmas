@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fff8f7">
-  <meta name="description" content="Ein Weihnachtsbrief für Sofia – ein Danke für ein ganz besonderes Jahr.">
-  <title>Für Sofia — ein Weihnachtsbrief</title>
+  <meta name="description" content="Ein Weihnachtsbrief für Sofia, ein Danke für ein ganz besonderes Jahr.">
+  <title>Für Sofia | ein Weihnachtsbrief</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,7 +30,8 @@
       --mono: "JetBrains Mono", "Courier New", monospace;
       --serif: "Instrument Serif", Georgia, serif;
       --hand: "Shantell Sans", "Comic Sans MS", cursive;
-      --measure: 1120px;
+      --measure: 1280px;
+      --page-gutter: clamp(32px, 5vw, 80px);
     }
 
     * { box-sizing: border-box; }
@@ -100,6 +101,35 @@
       perspective: 1200px;
       transform-style: preserve-3d;
     }
+    .fairy {
+      position: absolute;
+      z-index: 1;
+      top: 17px;
+      right: 18px;
+      width: 58px;
+      height: 70px;
+      overflow: visible;
+      pointer-events: none;
+      animation: fairy-float 3.2s ease-in-out infinite;
+    }
+    .fairy-wing {
+      transform-box: view-box;
+      animation-duration: .42s;
+      animation-iteration-count: infinite;
+      animation-direction: alternate;
+      animation-timing-function: ease-in-out;
+    }
+    .fairy-wing-left { transform-origin: 48px 49px; animation-name: fairy-flutter-left; }
+    .fairy-wing-right { transform-origin: 52px 49px; animation-name: fairy-flutter-right; }
+    .fairy-star {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: fairy-twinkle 1.8s ease-in-out infinite;
+    }
+    @keyframes fairy-float { 50% { translate: 0 -5px; } }
+    @keyframes fairy-flutter-left { to { rotate: -13deg; } }
+    @keyframes fairy-flutter-right { to { rotate: 13deg; } }
+    @keyframes fairy-twinkle { 50% { opacity: .35; scale: .72; } }
     .lock-index, .eyebrow, .micro, .nav-link, .lock-label {
       color: var(--quiet);
       font-size: 9px;
@@ -164,7 +194,7 @@
     @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
     :focus-visible { outline: 1px solid var(--champagne); outline-offset: 4px; }
 
-    .page { width: min(100% - 48px, var(--measure)); margin-inline: auto; }
+    .page { width: min(calc(100% - var(--page-gutter)), var(--measure)); margin-inline: auto; }
     .site-header {
       position: relative;
       z-index: 2;
@@ -178,20 +208,42 @@
     .site-nav { display: flex; gap: clamp(18px, 4vw, 44px); }
     .nav-link { transition: color .35s ease; }
     .nav-link:hover, .text-link:hover { color: var(--champagne); }
-
-    .hero {
-      display: grid;
-      min-height: min(820px, calc(100svh - 70px));
-      grid-template-columns: 1fr 1fr;
+    .music-volume-control {
+      position: fixed;
+      z-index: 31;
+      right: max(16px, calc((100vw - min(var(--measure), 100vw - var(--page-gutter))) / 2));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      display: inline-flex;
       align-items: center;
-      gap: 30px;
-      padding-block: 74px 105px;
-      border-bottom: 1px solid var(--rule);
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 9px 13px;
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      color: var(--paper);
+      background: var(--ink);
+      font-size: 9px;
+      letter-spacing: .08em;
+      white-space: nowrap;
+      cursor: pointer;
     }
-    .hero-copy { position: relative; z-index: 1; }
+    .music-volume-control[hidden] { display: none; }
+    .hero {
+      position: relative;
+      display: grid;
+      height: min(820px, calc(100svh - 70px));
+      min-height: 520px;
+      place-items: center;
+      padding: 48px 0 84px;
+      border-bottom: 1px solid var(--rule);
+      text-align: center;
+    }
+    .hero-copy { position: relative; z-index: 1; width: min(100%, 900px); min-width: 0; }
     .profile-id {
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 12px;
       margin-bottom: 36px;
     }
@@ -210,13 +262,14 @@
     .profile-caption { color: var(--dim); font: 12px/1.4 var(--hand); }
     .hero .eyebrow { margin-bottom: 24px; }
     .hero h1 {
-      max-width: 620px;
+      max-width: 100%;
       margin: 0;
-      font: 300 clamp(55px, 8vw, 104px)/.84 var(--serif);
+      font: 300 clamp(48px, 7vw, 92px)/.98 var(--serif);
       letter-spacing: -.025em;
+      text-wrap: balance;
     }
     .hero h1 em { display: block; margin-top: .13em; color: var(--champagne); font: 400 .76em/1.08 var(--hand); letter-spacing: 0; }
-    .hero-subtitle { max-width: 350px; margin: 27px 0 0; color: var(--quiet); font: 16px/1.55 var(--hand); }
+    .hero-subtitle { max-width: 440px; margin: 27px auto 0; color: var(--quiet); font: 16px/1.55 var(--hand); }
     .text-link {
       display: inline-flex;
       align-items: baseline;
@@ -232,15 +285,14 @@
     }
     .text-link:hover { border-color: var(--champagne); }
     .text-link span { color: var(--champagne); font-size: 15px; }
-    .hero-art { align-self: center; width: 100%; max-width: 380px; justify-self: end; }
     .ascii-canvas { display: block; width: 100%; height: auto; overflow: visible; }
-    #hero-art { aspect-ratio: 9 / 16; }
     .hero-foot {
       position: absolute;
       bottom: 24px;
       left: 0;
       display: flex;
-      justify-content: space-between;
+      justify-content: center;
+      gap: 18px;
       width: 100%;
       color: var(--dim);
       font-size: 8px;
@@ -248,12 +300,56 @@
       text-transform: uppercase;
     }
 
+    .flowers-section {
+      border-bottom: 1px solid var(--rule);
+    }
+    .flowers-stage {
+      position: relative;
+      display: grid;
+      height: min(100svh, 920px);
+      min-height: 560px;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      align-items: center;
+      justify-items: center;
+      gap: 10px;
+      overflow: hidden;
+      padding: clamp(34px, 6vh, 62px) 24px 22px;
+      background:
+        radial-gradient(ellipse at 50% 78%, rgba(191, 105, 125, .17), transparent 45%),
+        radial-gradient(ellipse at 82% 32%, rgba(143, 103, 174, .1), transparent 30%),
+        radial-gradient(ellipse at 18% 42%, rgba(113, 128, 109, .1), transparent 28%),
+        #fbf1f0;
+      text-align: center;
+    }
+    .flowers-stage::before {
+      position: absolute;
+      top: 56%;
+      left: 50%;
+      width: min(82vw, 820px);
+      aspect-ratio: 1;
+      border: 1px solid rgba(142, 60, 82, .11);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 248, 247, .6), transparent 67%);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      content: "";
+    }
+    .flowers-copy, .flowers-art-frame, .flowers-cue { position: relative; z-index: 1; }
+    .flowers-copy { max-width: 760px; }
+    .flowers-copy .eyebrow { margin: 0 0 12px; }
+    .flowers-copy h2 { font-size: clamp(42px, 6vw, 76px); }
+    .flowers-copy p:last-child { max-width: 520px; margin: 12px auto 0; color: var(--quiet); font: 15px/1.6 var(--hand); }
+    .flowers-art-frame { width: min(100%, 900px); height: min(58svh, 570px); min-height: 280px; }
+    #flowers-art { width: 100%; height: 100%; }
+    .flowers-cue { margin: 0; color: var(--dim); font-size: 8px; letter-spacing: .12em; text-transform: uppercase; }
+    .flowers-cue span { margin-left: 8px; color: var(--champagne); font-size: 14px; }
+
     .section { padding-block: clamp(86px, 12vw, 150px); border-bottom: 1px solid var(--rule); }
-    .section-head { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: end; margin-bottom: 58px; }
+    .section-head { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 18px; margin-bottom: 58px; text-align: center; }
     .section-head .eyebrow { margin: 0 0 13px; }
-    h2 { margin: 0; font: 300 clamp(44px, 6vw, 72px)/.96 var(--serif); letter-spacing: -.02em; }
+    h2 { margin: 0; font: 300 clamp(44px, 6vw, 72px)/1.02 var(--serif); letter-spacing: -.02em; text-wrap: balance; }
     h2 em { color: var(--champagne); font-weight: 300; }
-    .section-intro { max-width: 410px; margin: 0; color: var(--quiet); font: 15px/1.7 var(--hand); }
+    .section-intro { max-width: 560px; margin: 0 auto; color: var(--quiet); font: 15px/1.7 var(--hand); }
     .story-copy {
       display: grid;
       grid-template-columns: minmax(0, .9fr) minmax(240px, 1.1fr);
@@ -264,9 +360,16 @@
     }
     .story-ascii { width: min(100%, 390px); justify-self: center; }
     #story-art { aspect-ratio: 9 / 16; }
-    .story-note { max-width: 560px; }
+    .story-note { max-width: 560px; min-width: 0; }
     .story-note p { margin: 0 0 18px; color: #58474d; font: 16px/1.75 var(--hand); }
     .story-note p:last-child { margin-bottom: 0; }
+    .story-note .friendship-note {
+      margin-top: 28px;
+      padding-left: 18px;
+      border-left: 1px solid var(--rule);
+      color: var(--wine);
+      font-size: 18px;
+    }
     .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--rule); }
     .stat {
       display: grid;
@@ -278,28 +381,29 @@
       border-bottom: 1px solid var(--rule);
     }
     .stat:nth-child(even) { padding-left: 24px; border-left: 1px solid var(--rule); }
-    .stat-label { color: var(--quiet); font-size: 9px; letter-spacing: .07em; text-transform: uppercase; }
-    .stat-value { color: var(--paper); font-size: clamp(15px, 2vw, 22px); font-variant-numeric: tabular-nums; }
-    .stat-note { grid-column: 2; margin-top: -22px; color: var(--dim); font-size: 8px; }
+    .stat-label { min-width: 0; color: var(--quiet); font-size: 9px; line-height: 1.5; letter-spacing: .07em; text-transform: uppercase; overflow-wrap: anywhere; }
+    .stat-value { min-width: 0; color: var(--paper); font-size: clamp(15px, 2vw, 22px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .stat-note { grid-column: 2; min-width: 0; margin-top: -22px; color: var(--dim); font-size: 8px; overflow-wrap: anywhere; }
     .elapsed { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: clamp(11px, 1.3vw, 14px); }
     .elapsed-unit { white-space: nowrap; }
     .elapsed-unit small { color: var(--quiet); font-size: 8px; }
     .elapsed-separator { color: var(--champagne); }
 
     .memory-slider { position: relative; }
-    .memory-slide { display: none; grid-template-columns: 1fr .68fr; gap: clamp(25px, 5vw, 65px); align-items: center; }
+    .memory-slide { display: none; grid-template-columns: minmax(0, 1fr) minmax(0, .68fr); gap: clamp(25px, 5vw, 65px); align-items: center; }
     .memory-slide.is-active { display: grid; animation: slide-in .65s cubic-bezier(.22, 1, .36, 1) both; }
     @keyframes slide-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
     .memory-image {
       position: relative;
       display: grid;
-      min-height: 260px;
-      aspect-ratio: 1.35;
+      width: min(100%, 460px);
+      aspect-ratio: 4 / 5;
       place-items: center;
       overflow: hidden;
       border-block: 1px solid var(--rule);
       border-radius: 15px;
       background-color: #f5e8e8;
+      justify-self: center;
     }
     .memory-image::before {
       position: absolute;
@@ -313,9 +417,10 @@
     .photo-placeholder { z-index: 0; color: var(--dim); font: 11px var(--mono); text-align: center; }
     .photo-placeholder strong { display: block; margin-bottom: 5px; color: var(--quiet); font: 500 23px var(--hand); }
     .memory-copy .micro { color: var(--champagne); }
-    .memory-copy h3 { margin: 19px 0 12px; font: 500 clamp(29px, 4vw, 40px)/1.1 var(--hand); }
+    .memory-copy { min-width: 0; }
+    .memory-copy h3 { margin: 19px 0 12px; font: 500 clamp(29px, 4vw, 40px)/1.1 var(--hand); text-wrap: balance; }
     .memory-copy p { max-width: 310px; margin: 0; color: var(--quiet); font: 15px/1.7 var(--hand); }
-    .slider-controls { display: flex; align-items: center; gap: 20px; margin-top: 25px; }
+    .slider-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 25px; }
     .slider-arrow {
       padding: 4px 0;
       border: 0;
@@ -342,24 +447,73 @@
     .closing-copy .eyebrow { margin: 0 0 18px; }
     .closing h2 { max-width: 670px; }
     .closing-note { margin: 21px 0 0; color: var(--quiet); font: 16px/1.6 var(--hand); }
+    .signature-wrap {
+      position: relative;
+      width: min(100%, 240px);
+      margin-top: 2px;
+    }
+    .closing-signature {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .closing-fairy {
+      top: -18px;
+      right: -8px;
+      width: 48px;
+      height: 58px;
+      animation: closing-fairy-flight 7s ease-in-out infinite;
+    }
+    @keyframes closing-fairy-flight {
+      0%, 100% { transform: translate(0, 0) rotate(-8deg); }
+      25% { transform: translate(16px, -10px) rotate(8deg); }
+      50% { transform: translate(30px, 0) rotate(0); }
+      75% { transform: translate(12px, 9px) rotate(-10deg); }
+    }
+    .closing-codes {
+      margin: 8px 0 0;
+      color: var(--wine);
+      font: 600 clamp(28px, 5vw, 46px)/1 var(--serif);
+      letter-spacing: .05em;
+    }
+    .closing-quote {
+      max-width: 470px;
+      margin: 24px 0 0;
+      color: var(--quiet);
+      font: italic 18px/1.6 var(--serif);
+    }
     .closing-ascii { width: min(100%, 330px); justify-self: end; }
     #heart-art { aspect-ratio: 9 / 16; }
-    footer { display: flex; justify-content: space-between; gap: 16px; padding-block: 22px 34px; color: var(--dim); font-size: 8px; }
-    .relock-link { padding: 0; border: 0; border-bottom: 1px solid var(--rule); color: var(--quiet); background: transparent; cursor: pointer; }
-    .relock-link:hover { color: var(--champagne); }
+    footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 22px 34px; color: var(--dim); font-size: 8px; }
+    .footer-greeting {
+      padding: 0;
+      border: 0;
+      color: var(--wine);
+      background: transparent;
+      font: 13px/1.4 var(--hand);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
     .reveal { opacity: 1; }
 
+    @media (max-width: 900px) {
+      .hero {
+        height: min(820px, calc(100svh - 70px));
+        padding: 42px 0 66px;
+      }
+      .profile-id { justify-content: center; margin-bottom: 22px; }
+      .hero .eyebrow { margin-bottom: 17px; }
+      .hero h1 { font-size: clamp(48px, 10vw, 76px); }
+      .hero-subtitle { margin-top: 20px; }
+      .text-link { margin-top: 23px; }
+    }
     @media (max-width: 760px) {
-      .page { width: min(100% - 36px, var(--measure)); }
-      .hero { min-height: 0; grid-template-columns: 1fr; gap: 12px; padding-block: 88px 82px; }
-      .hero h1 { font-size: clamp(59px, 15vw, 88px); }
-      .profile-id { justify-content: center; margin-bottom: 25px; }
-      .hero-copy { text-align: center; }
-      .hero-subtitle { margin-inline: auto; }
-      .hero-art { width: min(100%, 360px); justify-self: center; }
-      #hero-art { width: auto; height: min(72svh, 640px); margin-inline: auto; }
-      .hero-foot { bottom: 20px; }
-      .section-head { grid-template-columns: 1fr; gap: 20px; margin-bottom: 39px; }
+      :root { --page-gutter: 32px; }
+      .page { width: min(calc(100% - var(--page-gutter)), var(--measure)); }
+      .hero-foot { display: none; }
+      .flowers-stage { padding-inline: 20px; }
+      .flowers-art-frame { height: min(54svh, 470px); }
+      .section-head { gap: 20px; margin-bottom: 39px; }
       .story-copy { grid-template-columns: 1fr; gap: 24px; }
       .story-ascii { width: min(100%, 300px); }
       .stat { grid-template-columns: 1fr; gap: 8px; padding: 17px 12px 17px 0; }
@@ -369,28 +523,67 @@
       .elapsed { gap: 1px 4px; font-size: 11px; }
       .elapsed-separator { display: none; }
       .memory-slide, .memory-slide.is-active { grid-template-columns: 1fr; gap: 24px; }
-      .memory-image { min-height: 220px; }
+      .memory-image { width: min(100%, 420px); }
       .closing { grid-template-columns: 1fr; gap: 28px; }
-      .closing-ascii { width: min(100%, 250px); justify-self: center; }
+      .closing-ascii { width: min(100%, 330px); justify-self: center; }
       footer { flex-wrap: wrap; }
     }
     @media (max-width: 420px) {
       .site-nav { gap: 12px; }
       .nav-link { font-size: 8px; letter-spacing: .1em; }
       .wordmark { font-size: 8px; }
+      .hero { min-height: 480px; padding: 36px 0 58px; }
+      .hero h1 { font-size: clamp(44px, 12vw, 58px); }
+      .flowers-stage { min-height: 540px; }
+      .flowers-copy h2 { font-size: clamp(36px, 11vw, 48px); }
+      .flowers-copy p:last-child { font-size: 14px; }
+      .flowers-art-frame { height: min(49svh, 360px); min-height: 250px; }
+      .flowers-cue { max-width: calc(100% - 58px); font-size: 7px; letter-spacing: .06em; line-height: 1.4; }
+      .music-volume-control { width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; font-size: 14px; }
+      .music-volume-label { display: none; }
       .stats-grid { grid-template-columns: 1fr; }
-      .stat, .stat:nth-child(even) { grid-template-columns: minmax(100px, .7fr) 1.3fr; padding: 16px 0; border-left: 0; }
-      .stat-note { grid-column: 2; margin-top: -8px; }
+      .stat, .stat:nth-child(even) { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 16px 0; border-left: 0; }
+      .stat-note { grid-column: 1; margin: 0; }
       .elapsed-separator { display: inline; }
+      .fairy { top: 13px; right: 12px; width: 48px; height: 58px; }
+      .signature-wrap { width: min(100%, 210px); }
+      footer { justify-content: center; text-align: center; }
+    }
+    @media (max-width: 900px) and (max-height: 700px) {
+      .hero { height: auto; min-height: calc(100svh - 70px); padding: 18px 0 42px; }
+      .hero .profile-id { margin-bottom: 14px; }
+      .hero .eyebrow { margin-bottom: 12px; }
+      .hero h1 { font-size: clamp(40px, 11vw, 52px); }
+      .hero-subtitle { margin-top: 13px; }
+      .text-link { margin-top: 14px; }
+      .flowers-stage { height: 100svh; min-height: 520px; padding-block: 28px 18px; }
+      .flowers-art-frame { height: 45svh; min-height: 220px; }
+    }
+    @media (max-width: 420px) and (max-height: 700px) {
+      .flowers-stage { gap: 6px; padding-block: 20px 14px; }
+      .flowers-art-frame { height: 38svh; min-height: 190px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+      .fairy, .fairy-wing, .fairy-star { animation: none !important; }
     }
   </style>
 </head>
 <body>
   <section class="lock-screen" id="gift-lock" aria-labelledby="lock-title">
     <div class="lock-inner" id="lock-inner">
+      <svg class="fairy" viewBox="0 0 100 120" aria-hidden="true">
+        <g class="fairy-wing fairy-wing-left">
+          <path d="M47 49C29 20 12 30 25 48c-14 3-10 19 18 14Z" fill="#c7a6df" fill-opacity=".72"/>
+        </g>
+        <g class="fairy-wing fairy-wing-right">
+          <path d="M53 49c18-29 35-19 22-1 14 3 10 19-18 14Z" fill="#e9b3d2" fill-opacity=".78"/>
+        </g>
+        <circle cx="50" cy="40" r="5" fill="#d39a82"/>
+        <path d="M46 46c-5 8-5 17 4 22 9-5 9-14 4-22Z" fill="#bd658f"/>
+        <path d="m47 67-8 17m13-17 8 17m-12-19-11-7m16 7 11-7" fill="none" stroke="#71806d" stroke-linecap="round" stroke-width="2"/>
+        <path class="fairy-star" d="m78 28 2.4 5.2 5.6.7-4.1 3.8 1.1 5.5-5-2.8-4.9 2.8 1-5.5-4-3.8 5.5-.7Z" fill="#c5a15e"/>
+      </svg>
       <div class="lock-mark" aria-hidden="true">S</div>
       <p class="lock-index">Ein Weihnachtsbrief für Sofia</p>
       <h1 id="lock-title">Ein kleines <em>Wunder</em></h1>
@@ -412,17 +605,21 @@
   <div class="bloom-transition" id="bloom-transition" aria-hidden="true" hidden>
     <canvas class="ascii-canvas" id="bloom-canvas"></canvas>
   </div>
+  <audio id="loading-music" src="musik/loading-theme.mp3" preload="auto" loop></audio>
+  <button class="music-volume-control" id="music-volume-toggle" type="button" aria-label="Musik leiser stellen" title="Musik leiser stellen">
+    <span class="music-volume-icon" aria-hidden="true">♫−</span>
+    <span class="music-volume-label">Leiser</span>
+  </button>
 
   <div class="page">
     <header class="site-header">
       <a class="wordmark" href="#start">Sofia / Ein Weihnachtsgruß</a>
       <nav class="site-nav" aria-label="Seitennavigation">
-        <a class="nav-link" href="#geschichte">Notizen</a>
+        <a class="nav-link" href="#blumen">Blüten</a>
         <a class="nav-link" href="#momente">Erinnerungen</a>
       </nav>
     </header>
-    <audio id="background-music" src="musik/one-more-hour.mp3" preload="none" loop></audio>
-
+    <audio id="background-music" src="musik/one-more-hour.mp3" preload="auto"></audio>
     <main>
       <section class="hero art-section" id="start" aria-labelledby="hero-title">
         <div class="hero-copy">
@@ -433,18 +630,29 @@
           <p class="eyebrow">01 / Ein kleines Danke</p>
           <h1 id="hero-title">Frohe Weihnachten,<em data-recipient>liebe Sofia.</em></h1>
           <p class="hero-subtitle">Ein kleines Danke für ein ganz besonderes Jahr.</p>
-          <a class="text-link" href="#geschichte">Ein Stück weiter <span aria-hidden="true">↓</span></a>
-        </div>
-        <div class="hero-art">
-          <canvas class="ascii-canvas" id="hero-art" data-ascii-kind="lilies" aria-label="Ein Arrangement aus sich öffnenden ASCII-Lilien"></canvas>
+          <a class="text-link" href="#blumen">Ein Stück weiter <span aria-hidden="true">↓</span></a>
         </div>
         <div class="hero-foot"><span>Für dich, von Herzen</span><span>Scroll to unfold ↓</span></div>
+      </section>
+
+      <section class="flowers-section" id="blumen" aria-labelledby="flowers-title">
+        <div class="flowers-stage" id="flowers-stage">
+          <div class="flowers-copy">
+            <p class="eyebrow">02 / Für dich</p>
+            <h2 id="flowers-title">Ein kleines Wunder darf <em>blühen.</em></h2>
+            <p>Wie unsere Freundschaft: Mit jedem Augenblick ein bisschen schöner.</p>
+          </div>
+          <div class="flowers-art-frame">
+            <canvas class="ascii-canvas" id="flowers-art" data-ascii-kind="lilies" aria-label="Sieben Lilien, die sich beim Scrollen öffnen"></canvas>
+          </div>
+          <p class="flowers-cue">Blüten öffnen sich beim Scrollen <span aria-hidden="true">↓</span></p>
+        </div>
       </section>
 
       <section class="section art-section" id="geschichte" aria-labelledby="story-title">
         <div class="section-head reveal">
           <div>
-            <p class="eyebrow">02 / Eine kleine Geschichte</p>
+            <p class="eyebrow">03 / Eine kleine Geschichte</p>
             <h2 id="story-title">Ein Jahr. Viele Gründe,<br><em>dankbar zu sein.</em></h2>
           </div>
           <p class="section-intro">Manchmal braucht es gar nicht lange, bis ein Mensch einen festen Platz im Herzen findet.</p>
@@ -454,9 +662,10 @@
             <canvas class="ascii-canvas" id="story-art" data-ascii-kind="heart" aria-label="Ein Herz mit mehrsprachigen Freundschaftsgrüßen"></canvas>
           </div>
           <div class="story-note reveal">
-            <p>Wir kennen uns erst seit diesem Jahr – und trotzdem fühlt es sich an, als hätte das Leben genau im richtigen Moment unsere Wege zusammengeführt.</p>
+            <p>Wir kennen uns erst seit diesem Jahr, und trotzdem fühlt es sich an, als hätte das Leben genau im richtigen Moment unsere Wege zusammengeführt.</p>
             <p>Die langen Gespräche, das gemeinsame Lachen und selbst die stillen Momente: Mit dir werden aus ganz normalen Tagen die, an die ich mich gern erinnere.</p>
             <p>Wir hatten unsere Höhen und Tiefen, aber unsere Freundschaft ist mir sehr, sehr wichtig. Ich bin unendlich dankbar, dass es dich gibt, und hoffe, du weißt, wie sehr ich dich schätze.</p>
+            <p class="friendship-note">Du bist eine wundervolle Person, toll, cool und auf deine eigene Art besonders. Bitte bleib genauso, wie du bist. &lt;3 Hab dich lieb, Maus. Fühl dich von mir umarmt.</p>
           </div>
         </div>
       </section>
@@ -464,7 +673,7 @@
       <section class="section" id="zahlen" aria-labelledby="stats-title">
         <div class="section-head reveal">
           <div>
-            <p class="eyebrow">03 / Was bleibt</p>
+            <p class="eyebrow">04 / Was bleibt</p>
             <h2 id="stats-title">Kleine Zahlen,<br><em>große Gefühle.</em></h2>
           </div>
           <p class="section-intro">Manche Dinge lassen sich zählen. Andere werden mit jedem Tag nur wertvoller.</p>
@@ -475,33 +684,13 @@
       <section class="section" id="momente" aria-labelledby="memories-title">
         <div class="section-head reveal">
           <div>
-            <p class="eyebrow">04 / Kleine Fenster in unser Jahr</p>
+            <p class="eyebrow">05 / Kleine Fenster in unser Jahr</p>
             <h2 id="memories-title">Zum <em>Wiedererinnern.</em></h2>
           </div>
           <p class="section-intro">Hier ist Platz für die Fotos, die jedes Mal ein Lächeln zurückbringen.</p>
         </div>
         <div class="memory-slider" aria-label="Erinnerungen" aria-roledescription="Karussell">
-          <article class="memory-slide is-active" aria-roledescription="Folie">
-            <div class="memory-image">
-              <div class="photo-placeholder"><strong>Ein Tag zum Festhalten</strong>bilder/bild1.jpg</div>
-              <img alt="" hidden>
-            </div>
-            <div class="memory-copy"><span class="micro">ERINNERUNG 01 · DEIN DATUM</span><h3>Ein Tag zum Festhalten</h3><p>Weißt du noch? Einer dieser Momente, die einfach bleiben.</p></div>
-          </article>
-          <article class="memory-slide" aria-roledescription="Folie">
-            <div class="memory-image">
-              <div class="photo-placeholder"><strong>Unser kleines Abenteuer</strong>bilder/bild2.jpg</div>
-              <img alt="" hidden>
-            </div>
-            <div class="memory-copy"><span class="micro">ERINNERUNG 02 · DEIN DATUM</span><h3>Unser kleines Abenteuer</h3><p>Ein bisschen spontan, ganz viel wir – und genau deshalb so schön.</p></div>
-          </article>
-          <article class="memory-slide" aria-roledescription="Folie">
-            <div class="memory-image">
-              <div class="photo-placeholder"><strong>Einfach wir</strong>bilder/bild3.jpg</div>
-              <img alt="" hidden>
-            </div>
-            <div class="memory-copy"><span class="micro">ERINNERUNG 03 · DEIN DATUM</span><h3>Einfach wir</h3><p>Kein großer Anlass nötig. Mit dir sind es oft die kleinen Dinge.</p></div>
-          </article>
+          <div id="memory-slides"></div>
           <div class="slider-controls">
             <button class="slider-arrow" type="button" aria-label="Vorheriges Bild" data-direction="-1">← ZURÜCK</button>
             <button class="slider-arrow" type="button" aria-label="Nächstes Bild" data-direction="1">WEITER →</button>
@@ -513,10 +702,27 @@
 
       <section class="closing art-section" aria-labelledby="closing-title">
         <div class="closing-copy reveal">
-          <p class="eyebrow">05 / Für dich, zu Weihnachten</p>
+          <p class="eyebrow">06 / Für dich, zu Weihnachten</p>
           <h2 id="closing-title">Auf viele weitere Stunden, Gespräche und <em>Erinnerungen.</em></h2>
           <p class="closing-note">Danke, dass es dich gibt.</p>
-          <p class="closing-note">Von Herzen, <span data-sender>dein Name</span></p>
+          <p class="closing-note">Mit Liebe, <span data-sender>Duc</span></p>
+          <div class="signature-wrap">
+            <img class="closing-signature" src="bilder/unterschrift.webp" alt="Handschriftliche Unterschrift von Duc" loading="lazy" decoding="async">
+            <svg class="fairy closing-fairy" viewBox="0 0 100 120" aria-hidden="true">
+              <g class="fairy-wing fairy-wing-left">
+                <path d="M47 49C29 20 12 30 25 48c-14 3-10 19 18 14Z" fill="#c7a6df" fill-opacity=".72"/>
+              </g>
+              <g class="fairy-wing fairy-wing-right">
+                <path d="M53 49c18-29 35-19 22-1 14 3 10 19-18 14Z" fill="#e9b3d2" fill-opacity=".78"/>
+              </g>
+              <circle cx="50" cy="40" r="5" fill="#d39a82"/>
+              <path d="M46 46c-5 8-5 17 4 22 9-5 9-14 4-22Z" fill="#bd658f"/>
+              <path d="m47 67-8 17m13-17 8 17m-12-19-11-7m16 7 11-7" fill="none" stroke="#71806d" stroke-linecap="round" stroke-width="2"/>
+              <path class="fairy-star" d="m78 28 2.4 5.2 5.6.7-4.1 3.8 1.1 5.5-5-2.8-4.9 2.8 1-5.5-4-3.8 5.5-.7Z" fill="#c5a15e"/>
+            </svg>
+          </div>
+          <p class="closing-codes">501380 · 224</p>
+          <blockquote class="closing-quote">“Whatever I done, I did it for love. I did it for fun.”</blockquote>
         </div>
         <div class="closing-ascii">
           <canvas class="ascii-canvas" id="heart-art" data-ascii-kind="heart" aria-label="Ein kleines ASCII-Herz"></canvas>
@@ -526,7 +732,7 @@
 
     <footer>
       <span>Mit Liebe gemacht · Weihnachten <span data-christmas-year>2026</span></span>
-      <button class="relock-link" id="relock-button" type="button">Sperre testen / neu sperren</button>
+      <button class="footer-greeting" type="button">Fröhliche Weihnachten c:</button>
     </footer>
   </div>
 </body>
