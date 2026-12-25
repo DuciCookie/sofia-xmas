@@ -1,7 +1,7 @@
 // Client-side gift lock only; this is not backend security.
 // HIER ANPASSEN: Geschenk, Kennenlerndatum und eure Zahlen.
 const GIFT = { recipient: "Sofia", sender: "Duc" };
-const ACCESS_CODES = new Set(["501380", "161210"]);
+const ACCESS_CODES = new Set(["5201314", "161210"]);
 const CHRISTMAS_YEAR = 2026;
 const CHRISTMAS_AT = new Date(CHRISTMAS_YEAR, 11, 24, 0, 0, 0);
 const KNOWN_SINCE = new Date("2026-11-04T00:00:00");
